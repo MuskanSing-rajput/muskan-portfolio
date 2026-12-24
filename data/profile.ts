@@ -1,7 +1,7 @@
 export const profile = {
   email: "muskansingh7105@gmail.com", phone: "+91 9770626211",
   github: "", linkedin: "", // add your URLs; empty links stay hidden
-  photo: "/images/muskan-hero.png" as string, resume: "/resume/Muskan-Singh-Resume.pdf",
+  photo: "/images/muskan-hero.png" as string, resume: "/Muskan_Singh_Resume.pdf",
 };
 export const skills = {
   Frontend: ["HTML5","CSS3","JavaScript","TypeScript","React.js","Next.js","React Native","Bootstrap","Tailwind CSS","jQuery"],
