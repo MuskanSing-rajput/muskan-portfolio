@@ -82,6 +82,241 @@ const Reveal = ({
   </motion.div>
 );
 
+const CustomCursor = () => {
+  const reduce = useReducedMotion();
+  const [enabled, setEnabled] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    if (reduce) return;
+    const mq = window.matchMedia("(pointer: fine)");
+    const sync = () => setEnabled(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, [reduce]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    const interactiveSelector =
+      'a, button, input, textarea, select, [role="button"], [role="tab"]';
+
+    const trail: { x: number; y: number; life: number }[] = [];
+    const orbs: {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      r: number;
+      life: number;
+    }[] = [];
+    const ripples: { x: number; y: number; r: number; life: number }[] = [];
+
+    let tx = -100;
+    let ty = -100;
+    let cx = -100;
+    let cy = -100;
+    let lastX = -100;
+    let lastY = -100;
+    let active = false;
+    let hovering = false;
+    let hoverAnim = 0;
+    let orbit = 0;
+    let rafId = 0;
+
+    const onMove = (e: globalThis.PointerEvent) => {
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      const speed = Math.hypot(dx, dy);
+
+      tx = e.clientX;
+      ty = e.clientY;
+      if (!active) {
+        cx = tx;
+        cy = ty;
+        lastX = tx;
+        lastY = ty;
+        active = true;
+      }
+
+      const target = e.target as HTMLElement | null;
+      hovering = Boolean(target?.closest(interactiveSelector));
+
+      // Smooth silk trail point
+      trail.push({ x: tx, y: ty, life: 1 });
+      if (trail.length > 28) trail.shift();
+
+      // Emit delicate soft circular pearl orbs while gliding
+      if (speed > 4 && orbs.length < 28) {
+        const count = speed > 20 ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+          const jitter = (Math.random() - 0.5) * 16;
+          orbs.push({
+            x: tx + jitter * 0.45,
+            y: ty + jitter * 0.45,
+            vx: -dx * 0.035 + (Math.random() - 0.5) * 0.75,
+            vy: -dy * 0.035 + (Math.random() - 0.5) * 0.75,
+            r: 1.8 + Math.random() * 2.6,
+            life: 1,
+          });
+        }
+      }
+
+      lastX = tx;
+      lastY = ty;
+    };
+
+    const onDown = (e: globalThis.PointerEvent) => {
+      ripples.push({ x: e.clientX, y: e.clientY, r: 6, life: 1 });
+      ripples.push({ x: e.clientX, y: e.clientY, r: 1, life: 0.72 });
+    };
+
+    const onLeave = () => {
+      active = false;
+    };
+
+    const render = () => {
+      ctx.clearRect(0, 0, width, height);
+
+      cx += (tx - cx) * 0.18;
+      cy += (ty - cy) * 0.18;
+      hoverAnim += ((hovering ? 1 : 0) - hoverAnim) * 0.16;
+      orbit += hovering ? 0.065 : 0.025;
+
+      // 1. Soft radial aura glow trailing behind pointer
+      if (active) {
+        const auraR = 26 + hoverAnim * 18;
+        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, auraR);
+        grad.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+        grad.addColorStop(0.55, "rgba(255, 255, 255, 0.07)");
+        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. Smooth tapered silk ribbon trail
+      for (let i = trail.length - 1; i >= 0; i--) {
+        trail[i].life -= 0.05;
+        if (trail[i].life <= 0) trail.splice(i, 1);
+      }
+
+      if (trail.length > 2) {
+        for (let i = 1; i < trail.length; i++) {
+          const p0 = trail[i - 1];
+          const p1 = trail[i];
+          const ratio = i / trail.length;
+          const alpha = Math.min(p0.life, p1.life) * ratio * 0.48;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = ratio * 3.8;
+          ctx.lineCap = "round";
+          ctx.stroke();
+        }
+      }
+
+      // 3. Soft floating circular orbs
+      for (let i = orbs.length - 1; i >= 0; i--) {
+        const o = orbs[i];
+        o.x += o.vx;
+        o.y += o.vy;
+        o.life -= 0.032;
+        if (o.life <= 0) {
+          orbs.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = `rgba(255, 255, 255, ${(o.life * 0.65).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, o.r * o.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4. Concentric circular water-ripple rings on click
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.r += 2.4;
+        rp.life -= 0.032;
+        if (rp.life <= 0) {
+          ripples.splice(i, 1);
+          continue;
+        }
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(rp.life * 0.68).toFixed(3)})`;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 5. Sleek trailing circle + gently orbiting pearl satellite dot
+      if (active) {
+        const ringR = 13 + hoverAnim * 12;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.58 + hoverAnim * 0.2).toFixed(3)})`;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Orbiting micro-pearl dot around the outer circle
+        const ox = cx + Math.cos(orbit) * ringR;
+        const oy = cy + Math.sin(orbit) * ringR;
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.beginPath();
+        ctx.arc(ox, oy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle crisp inner dot at exact cursor tip
+        ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+        ctx.beginPath();
+        ctx.arc(tx, ty, 2.4 - hoverAnim * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      rafId = requestAnimationFrame(render);
+    };
+
+    window.addEventListener("resize", resize);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onDown, { passive: true });
+    document.addEventListener("mouseleave", onLeave);
+    rafId = requestAnimationFrame(render);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("mouseleave", onLeave);
+    };
+  }, [enabled]);
+
+  if (!enabled) return null;
+
+  return <canvas ref={canvasRef} className="cursor-canvas" aria-hidden />;
+};
+
 const CountUp = ({
   to,
   suffix = "",
@@ -189,10 +424,23 @@ const ProjectRow = ({
   p: (typeof projects)[number];
 }) => {
   const rowRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const [slide, setSlide] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [loadedSrcs, setLoadedSrcs] = useState<Record<string, boolean>>({});
   const hasImages = p.images && p.images.length > 0;
   const total = hasImages ? p.images.length : 0;
+  const currentSrc = hasImages ? p.images[slide] : "";
+  const isSlideLoaded = Boolean(loadedSrcs[currentSrc]);
+
+  const markLoaded = (src: string) =>
+    setLoadedSrcs((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
+
+  useEffect(() => {
+    if (currentSrc && imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      markLoaded(currentSrc);
+    }
+  }, [currentSrc]);
 
   useEffect(() => {
     if (total <= 1 || paused) return;
@@ -225,32 +473,40 @@ const ProjectRow = ({
             <div className={p.mobile ? "carousel-mobile-stage" : "carousel-viewport"}>
               {p.mobile ? (
                 <div className="carousel-phone-frame">
+                  {!isSlideLoaded && <div className="skel-dark-img" aria-hidden />}
                   <AnimatePresence mode="wait">
                     <motion.img
-                      key={p.images[slide]}
-                      src={p.images[slide]}
+                      ref={imgRef}
+                      key={currentSrc}
+                      src={currentSrc}
                       alt={`${p.name} screenshot ${slide + 1}`}
                       className="carousel-img is-mobile-img"
+                      onLoad={() => markLoaded(currentSrc)}
                       initial={{ opacity: 0, scale: 1.03 }}
-                      animate={{ opacity: 1, scale: 1 }}
+                      animate={{ opacity: isSlideLoaded ? 1 : 0, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.99 }}
                       transition={{ duration: 0.45, ease }}
                     />
                   </AnimatePresence>
                 </div>
               ) : (
-                <AnimatePresence mode="wait">
-                  <motion.img
-                    key={p.images[slide]}
-                    src={p.images[slide]}
-                    alt={`${p.name} screenshot ${slide + 1}`}
-                    className="carousel-img"
-                    initial={{ opacity: 0, scale: 1.03 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.99 }}
-                    transition={{ duration: 0.45, ease }}
-                  />
-                </AnimatePresence>
+                <>
+                  {!isSlideLoaded && <div className="skel-dark-img" aria-hidden />}
+                  <AnimatePresence mode="wait">
+                    <motion.img
+                      ref={imgRef}
+                      key={currentSrc}
+                      src={currentSrc}
+                      alt={`${p.name} screenshot ${slide + 1}`}
+                      className="carousel-img"
+                      onLoad={() => markLoaded(currentSrc)}
+                      initial={{ opacity: 0, scale: 1.03 }}
+                      animate={{ opacity: isSlideLoaded ? 1 : 0, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.99 }}
+                      transition={{ duration: 0.45, ease }}
+                    />
+                  </AnimatePresence>
+                </>
               )}
             </div>
 
@@ -341,10 +597,18 @@ export default function Portfolio() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState("home");
+  const [heroImgLoaded, setHeroImgLoaded] = useState(false);
 
   const heroRef = useRef<HTMLElement>(null);
+  const heroImgRef = useRef<HTMLImageElement>(null);
   const aboutRef = useRef<HTMLElement>(null);
   const marqueeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (heroImgRef.current?.complete && heroImgRef.current.naturalWidth > 0) {
+      setHeroImgLoaded(true);
+    }
+  }, []);
 
   useEffect(() => {
     const o = new IntersectionObserver(
@@ -471,6 +735,7 @@ export default function Portfolio() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <CustomCursor />
       <header className="site-header">
         <div className="nav-shell">
           <motion.i className="progress" style={{ scaleX: scrollYProgress }} />
@@ -563,7 +828,33 @@ export default function Portfolio() {
                 transition={{ duration: 0.7, ease }}
               >
                 <span className="kicker-eyebrow">Full Stack</span>
-                <span className="kicker-highlight">MERN &amp; App Developer</span>
+                <span className="kicker-highlight" aria-label="MERN & App Developer">
+                  <span className="kicker-chars" aria-hidden>
+                    {"MERN & App Developer".split("").map((ch, idx) => (
+                      <motion.span
+                        key={idx}
+                        className={`kicker-char ${ch === " " ? "is-space" : ""}`}
+                        initial={{ y: "95%", opacity: 0 }}
+                        animate={{ y: "0%", opacity: 1 }}
+                        transition={{
+                          delay: 0.25 + idx * 0.028,
+                          duration: 0.52,
+                          ease,
+                        }}
+                      >
+                        <span
+                          className="kicker-char-wave"
+                          style={{ animationDelay: `${idx * 0.09}s` }}
+                        >
+                          {ch === " " ? "\u00A0" : ch}
+                        </span>
+                      </motion.span>
+                    ))}
+                  </span>
+                  <span className="kicker-track" aria-hidden>
+                    <i className="kicker-runner" />
+                  </span>
+                </span>
               </motion.p>
               <div className="hero-mobile-actions">
                 <a className="btn solid" href="#projects">
@@ -609,10 +900,15 @@ export default function Portfolio() {
                       filter: portraitFilter,
                     }}
                   >
+                    {!heroImgLoaded && (
+                      <div className="skel-portrait-inline" aria-hidden />
+                    )}
                     <img
+                      ref={heroImgRef}
                       src={profile.photo}
                       alt="Muskan Singh"
-                      className={`hero-photo ${isCutout ? "is-cutout" : "is-framed"}`}
+                      onLoad={() => setHeroImgLoaded(true)}
+                      className={`hero-photo ${isCutout ? "is-cutout" : "is-framed"} ${heroImgLoaded ? "is-loaded" : "is-loading"}`}
                     />
                   </motion.div>
                 </motion.div>
