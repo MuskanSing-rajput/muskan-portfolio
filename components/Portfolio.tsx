@@ -425,6 +425,7 @@ const ProjectRow = ({
 }) => {
   const rowRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const touchStartX = useRef<number | null>(null);
   const [slide, setSlide] = useState(0);
   const [paused, setPaused] = useState(false);
   const [loadedSrcs, setLoadedSrcs] = useState<Record<string, boolean>>({});
@@ -453,6 +454,19 @@ const ProjectRow = ({
   const prev = () => setSlide((s) => (s - 1 + total) % total);
   const next = () => setSlide((s) => (s + 1) % total);
 
+  const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+  const onTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartX.current === null || total <= 1) return;
+    const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+    if (Math.abs(dx) > 40) {
+      if (dx < 0) next();
+      else prev();
+    }
+    touchStartX.current = null;
+  };
+
   const { scrollYProgress } = useScroll({
     target: rowRef,
     offset: ["start end", "end start"],
@@ -468,6 +482,8 @@ const ProjectRow = ({
             className={`shot-carousel ${p.mobile ? "is-mobile-carousel" : ""}`}
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
+            onTouchStart={onTouchStart}
+            onTouchEnd={onTouchEnd}
             aria-label={`${p.name} screenshots`}
           >
             <div className={p.mobile ? "carousel-mobile-stage" : "carousel-viewport"}>
@@ -736,6 +752,13 @@ export default function Portfolio() {
   return (
     <MotionConfig reducedMotion="user">
       <CustomCursor />
+      {open && (
+        <div
+          className="nav-backdrop"
+          aria-hidden
+          onClick={() => setOpen(false)}
+        />
+      )}
       <header className="site-header">
         <div className="nav-shell">
           <motion.i className="progress" style={{ scaleX: scrollYProgress }} />
