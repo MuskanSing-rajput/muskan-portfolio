@@ -28,7 +28,7 @@ export const projects = [
     work: "Architected and built it: live charts, portfolio analytics, copy trading, commission reports, Web3 wallets, KYC and role-based login.",
     tags: ["Next.js","Node.js","MT5","Web3"],
     links: [["Live demo","https://tradejaguar.com/"]],
-    apk: { href: "/application-95dea2f3-b9cd-4465-a1e4-b71eb61c44c3.apk", filename: "Tradejaguar.apk", label: "Download APK" },
+    apk: { href: "https://github.com/MuskanSing-rajput/muskan-portfolio/releases/download/Tradejaguar/application-95dea2f3-b9cd-4465-a1e4-b71eb61c44c3.apk", filename: "Tradejaguar.apk", label: "Download APK" },
     images: [
       "/images/tradejaguar.png",
       "/images/tradejaguar2.png",
